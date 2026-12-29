@@ -1,0 +1,529 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userWorkspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validation blueprint: UserWorkspace
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'accountEmail', 'displayName', 'isPremiumX', 'activeGoalText',
+          'archetype', 'welcomeMessage', 'primaryColor', 'themeStyle', 'enabledModules',
+          'aiInsight', 'personalizedQuote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'accountEmail', 'displayName', 'isPremiumX', 'isPro', 'activeGoalText',
+          'archetype', 'welcomeMessage', 'primaryColor', 'themeStyle', 'enabledModules',
+          'aiInsight', 'personalizedQuote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId && isValidId(data.ownerId)
+        && data.accountEmail is string && data.accountEmail.size() >= 3 && data.accountEmail.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.isPremiumX is bool
+        && (!('isPro' in data) || data.isPro is bool)
+        && data.activeGoalText is string && data.activeGoalText.size() <= 500
+        && data.archetype in ['standard', 'eco', 'tech', 'x_premium']
+        && data.welcomeMessage is string && data.welcomeMessage.size() <= 400
+        && data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 32 && data.primaryColor.matches('^#[0-9a-fA-F]{3,8}$')
+        && data.themeStyle in ['fluid-cosmic', 'organic-mint', 'tech-mono', 'luxury-slate']
+        && data.enabledModules is list && data.enabledModules.size() <= 15
+        && (data.enabledModules.size() == 0 || (data.enabledModules[0] is string && data.enabledModules[0].size() <= 40))
+        && data.aiInsight is string && data.aiInsight.size() <= 1500
+        && data.personalizedQuote is string && data.personalizedQuote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: BacklogTask
+    function isValidBacklogTask(data, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'priority', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'priority', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == taskId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.priority in ['high', 'medium', 'low']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: DeadlineTask
+    function isValidDeadlineTask(data, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'dueDate', 'intensity', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'dueDate', 'intensity', 'completed', 'completedAt', 'createdDateKey', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == taskId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.dueDate is string && data.dueDate.size() >= 1 && data.dueDate.size() <= 100
+        && data.intensity in ['high', 'medium', 'low']
+        && data.completed is bool
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+        && (!('createdDateKey' in data) || isValidDateKey(data.createdDateKey))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ToDoTask
+    function isValidToDoTask(data, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'completed', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'completed', 'category', 'completedAt', 'createdDateKey', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == taskId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.completed is bool
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+        && (!('createdDateKey' in data) || isValidDateKey(data.createdDateKey))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: OatsItem
+    function isValidOatsItem(data, itemId) {
+      return data.keys().hasAll(['id', 'ownerId', 'sourceApp', 'title', 'importance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'sourceApp', 'title', 'value', 'importance', 'url', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == itemId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.sourceApp is string && data.sourceApp.size() >= 1 && data.sourceApp.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && (!('value' in data) || (data.value is string && data.value.size() <= 120))
+        && data.importance in ['high', 'medium', 'low']
+        && (!('url' in data) || (data.url is string && data.url.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ScheduledTask
+    function isValidScheduledTask(data, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'dayIndex', 'hour', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'dayIndex', 'hour', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == taskId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.dayIndex is int && data.dayIndex >= 0 && data.dayIndex <= 6
+        && data.hour is int && data.hour >= 1 && data.hour <= 24
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: FlowEvent
+    function isValidFlowEvent(data, eventId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'date', 'description', 'evaluatedScope', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'date', 'description', 'evaluatedScope', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == eventId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && data.description is string && data.description.size() <= 1000
+        && data.evaluatedScope is string && data.evaluatedScope.size() >= 1 && data.evaluatedScope.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: CompletionDay
+    function isValidCompletionDay(data, dateKey) {
+      return data.keys().hasAll([
+          'ownerId', 'dateKey', 'completed', 'total',
+          'deadlinesCompleted', 'deadlinesTotal', 'todosCompleted', 'todosTotal',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dateKey', 'completed', 'total',
+          'deadlinesCompleted', 'deadlinesTotal', 'todosCompleted', 'todosTotal',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && isValidDateKey(data.dateKey) && data.dateKey == dateKey
+        && data.completed is int && data.completed >= 0 && data.completed <= 10000
+        && data.total is int && data.total >= 0 && data.total <= 10000
+        && data.deadlinesCompleted is int && data.deadlinesCompleted >= 0 && data.deadlinesCompleted <= 10000
+        && data.deadlinesTotal is int && data.deadlinesTotal >= 0 && data.deadlinesTotal <= 10000
+        && data.todosCompleted is int && data.todosCompleted >= 0 && data.todosCompleted <= 10000
+        && data.todosTotal is int && data.todosTotal >= 0 && data.todosTotal <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ChatMessage
+    function isValidChatMessage(data, messageId) {
+      return data.keys().hasAll(['id', 'ownerId', 'sender', 'text', 'timestamp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'sender', 'text', 'timestamp',
+          'model', 'sources', 'searchQueries', 'appliedActionKeys',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.sender in ['user', 'bot']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 25000
+        && data.timestamp is int && data.timestamp > 0
+        && (!('model' in data) || (data.model is string && data.model.size() <= 80))
+        && (!('sources' in data) || (
+          data.sources is list && data.sources.size() <= 15
+          && (data.sources.size() == 0 || (
+            data.sources[0] is map
+            && data.sources[0].keys().hasAll(['title', 'url'])
+            && data.sources[0].keys().hasOnly(['title', 'url'])
+            && data.sources[0].title is string && data.sources[0].title.size() <= 200
+            && data.sources[0].url is string && data.sources[0].url.size() <= 500
+          ))
+        ))
+        && (!('searchQueries' in data) || (
+          data.searchQueries is list && data.searchQueries.size() <= 10
+          && (data.searchQueries.size() == 0 || (data.searchQueries[0] is string && data.searchQueries[0].size() <= 200))
+        ))
+        && (!('appliedActionKeys' in data) || (
+          data.appliedActionKeys is list && data.appliedActionKeys.size() <= 10
+          && (data.appliedActionKeys.size() == 0 || (data.appliedActionKeys[0] is string && data.appliedActionKeys[0].size() <= 160))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: AiUsageDay
+    function isValidAiUsageDay(data, dateKey) {
+      return data.keys().hasAll(['ownerId', 'dateKey', 'count', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'dateKey', 'count', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && isValidDateKey(data.dateKey) && data.dateKey == dateKey
+        && data.count is int && data.count >= 1 && data.count <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: WaitlistEntry
+    function isValidWaitlistEntry(data, entryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == entryId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == entryId && isValidId(data.ownerId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Flow+ waitlist signups (strictly owner-scoped, no listing across users)
+    match /waitlist/{entryId} {
+      allow get: if isOwner(entryId) && isValidId(entryId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwner(entryId)
+        && isValidId(entryId)
+        && isValidWaitlistEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(entryId)
+        && isValidId(entryId)
+        && isValidWaitlistEntry(incoming(), entryId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Users private workspace document (no listing across users; isPro locked from client writes)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && ('isPro' in incoming())
+        && incoming().isPro == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !('isPro' in incoming().diff(existing()).affectedKeys())
+        && (
+          (!('isPro' in existing()) && !('isPro' in incoming()))
+          ||
+          (('isPro' in existing()) && ('isPro' in incoming()) && incoming().isPro == existing().isPro)
+        )
+        && (
+          // Action: Update goal
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeGoalText', 'updatedAt'])
+          ||
+          // Action: Update AI personalization & theme settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'archetype', 'welcomeMessage', 'primaryColor', 'themeStyle',
+            'enabledModules', 'aiInsight', 'personalizedQuote',
+            'isPremiumX', 'activeGoalText', 'updatedAt'
+          ])
+          ||
+          // Action: Update profile metadata
+          incoming().diff(existing()).affectedKeys().hasOnly(['accountEmail', 'displayName', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: backlogTasks
+      match /backlogTasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidBacklogTask(incoming(), taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidBacklogTask(incoming(), taskId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'priority', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: deadlineTasks
+      match /deadlineTasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidDeadlineTask(incoming(), taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidDeadlineTask(incoming(), taskId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && (
+            // Action: Toggle completion
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt'])
+            ||
+            // Action: Edit deadline details
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dueDate', 'intensity', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: toDoTasks
+      match /toDoTasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidToDoTask(incoming(), taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidToDoTask(incoming(), taskId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && (
+            // Action: Toggle completion
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedAt', 'updatedAt'])
+            ||
+            // Action: Edit to-do details
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: oatsItems
+      match /oatsItems/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidOatsItem(incoming(), itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidOatsItem(incoming(), itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sourceApp', 'title', 'value', 'importance', 'url', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: scheduledTasks
+      match /scheduledTasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidScheduledTask(incoming(), taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidScheduledTask(incoming(), taskId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dayIndex', 'hour', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: events
+      match /events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(eventId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidFlowEvent(incoming(), eventId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidFlowEvent(incoming(), eventId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'description', 'evaluatedScope', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: completionDays
+      match /completionDays/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidCompletionDay(incoming(), dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidCompletionDay(incoming(), dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'completed', 'total', 'deadlinesCompleted', 'deadlinesTotal',
+            'todosCompleted', 'todosTotal', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: chatMessages
+      match /chatMessages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), messageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), messageId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['appliedActionKeys', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: aiUsage (daily AI request counter; increment-only, no client delete)
+      match /aiUsage/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidDateKey(dateKey) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidAiUsageDay(incoming(), dateKey)
+          && incoming().count == 1
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userWorkspaceExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidAiUsageDay(incoming(), dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().count == existing().count + 1
+          && userWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,596 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private user workspace settings, personalization state, and account metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "isPremiumX": {
+          "type": "boolean"
+        },
+        "isPro": {
+          "type": "boolean",
+          "description": "Server/Console-managed Flow+ entitlement flag (defaults to false, immutable by client updates)"
+        },
+        "activeGoalText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "archetype": {
+          "type": "string",
+          "enum": ["standard", "eco", "tech", "x_premium"],
+          "maxLength": 32
+        },
+        "welcomeMessage": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "primaryColor": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
+        },
+        "themeStyle": {
+          "type": "string",
+          "enum": ["fluid-cosmic", "organic-mint", "tech-mono", "luxury-slate"],
+          "maxLength": 32
+        },
+        "enabledModules": {
+          "type": "array",
+          "description": "Enabled dashboard modules list (max 15)"
+        },
+        "aiInsight": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "personalizedQuote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "accountEmail",
+        "displayName",
+        "isPremiumX",
+        "activeGoalText",
+        "archetype",
+        "welcomeMessage",
+        "primaryColor",
+        "themeStyle",
+        "enabledModules",
+        "aiInsight",
+        "personalizedQuote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BacklogTask": {
+      "title": "BacklogTask",
+      "description": "Unscheduled backlog task belonging to a user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "priority", "createdAt", "updatedAt"]
+    },
+    "DeadlineTask": {
+      "title": "DeadlineTask",
+      "description": "Deadline task with intensity and completion state",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "intensity": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "maxLength": 16
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdDateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "dueDate", "intensity", "completed", "createdAt", "updatedAt"]
+    },
+    "ToDoTask": {
+      "title": "ToDoTask",
+      "description": "Action checklist item belonging to a user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdDateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "completed", "category", "createdAt", "updatedAt"]
+    },
+    "OatsItem": {
+      "title": "OatsItem",
+      "description": "External platform item tracked in OATS",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceApp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "importance": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "maxLength": 16
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "sourceApp", "title", "importance", "createdAt", "updatedAt"]
+    },
+    "ScheduledTask": {
+      "title": "ScheduledTask",
+      "description": "Weekly grid scheduled time block",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "dayIndex": {
+          "type": "integer"
+        },
+        "hour": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "dayIndex", "hour", "createdAt", "updatedAt"]
+    },
+    "FlowEvent": {
+      "title": "FlowEvent",
+      "description": "Upcoming 5-month timeline milestone event",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "evaluatedScope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "date", "description", "evaluatedScope", "createdAt", "updatedAt"]
+    },
+    "CompletionDay": {
+      "title": "CompletionDay",
+      "description": "Daily task completion snapshot for 7-day productivity trends",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "deadlinesCompleted": {
+          "type": "integer"
+        },
+        "deadlinesTotal": {
+          "type": "integer"
+        },
+        "todosCompleted": {
+          "type": "integer"
+        },
+        "todosTotal": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "completed",
+        "total",
+        "deadlinesCompleted",
+        "deadlinesTotal",
+        "todosCompleted",
+        "todosTotal",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Multi-turn AI chat message saved under the authenticated user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["user", "bot"],
+          "maxLength": 10
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 25000
+        },
+        "timestamp": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sources": {
+          "type": "array",
+          "description": "Search grounding sources (max 15 items)"
+        },
+        "searchQueries": {
+          "type": "array",
+          "description": "Search queries executed (max 10 items)"
+        },
+        "appliedActionKeys": {
+          "type": "array",
+          "description": "Confirmed action keys from this message (max 10 items)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "sender", "text", "timestamp", "createdAt", "updatedAt"]
+    },
+    "AiUsageDay": {
+      "title": "AiUsageDay",
+      "description": "Daily AI request counter per user for enforcing Free vs Flow+ daily limits",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dateKey", "count", "createdAt", "updatedAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Flow+ waitlist signup record scoped to the authenticated user",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "email", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private user workspace settings and profile document"
+    },
+    "/users/{userId}/backlogTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/BacklogTask" },
+      "description": "User-owned scheduling backlog tasks"
+    },
+    "/users/{userId}/deadlineTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DeadlineTask" },
+      "description": "User-owned deadline tasks"
+    },
+    "/users/{userId}/toDoTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ToDoTask" },
+      "description": "User-owned to-do checklist tasks"
+    },
+    "/users/{userId}/oatsItems/{itemId}": {
+      "schema": { "$ref": "#/entities/OatsItem" },
+      "description": "User-owned OATS external platform items"
+    },
+    "/users/{userId}/scheduledTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ScheduledTask" },
+      "description": "User-owned scheduled hourly grid slots"
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/FlowEvent" },
+      "description": "User-owned 5-month timeline events"
+    },
+    "/users/{userId}/completionDays/{dateKey}": {
+      "schema": { "$ref": "#/entities/CompletionDay" },
+      "description": "User-owned daily completion snapshots"
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-owned Flow AI multi-turn chat history"
+    },
+    "/users/{userId}/aiUsage/{dateKey}": {
+      "schema": { "$ref": "#/entities/AiUsageDay" },
+      "description": "Daily AI request count per user"
+    },
+    "/waitlist/{entryId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Flow+ waitlist signups keyed by user ID"
+    }
+  }
+}
